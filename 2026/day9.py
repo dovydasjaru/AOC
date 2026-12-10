@@ -186,7 +186,7 @@ def findHoleExits(board: list[list[str]], hole: set[tuple[int, int]]) -> Iterabl
   return None
 
 
-def getHoleFill(board: list[list[str]], start: tuple[int, int], previous: tuple[int, int]) -> tuple[int, int, str]:
+def getHoleFill(board: list[list[str]], start: tuple[int, int]) -> tuple[int, int, str] | None:
   brokenTraces = set([start])
   search = [start]
   while len(search) > 0:
@@ -201,27 +201,22 @@ def getHoleFill(board: list[list[str]], start: tuple[int, int], previous: tuple[
 
   exits = list(findHoleExits(board, brokenTraces))
   if len(exits) > 2:
-    raise "Found exits > 2" # Need to fix this as I am not handling this
-  if exits != None and (start, previous) not in exits:
-    [start, previous] = exits[0]
+    return None
+  
+  [start, previous] = exits[0]
 
   return recursiveFill(board, start, previous, brokenTraces, set())
 
 
 def deduceLoopBoard(board: list[list[str]]) -> list[list[str]]:
-  start = (0, 0)
-  previous = (0, 0)
-  current = tuple(map(lambda v1, v2: v1 + v2, getDirections(board[previous[0]][previous[1]])[0], previous))
-  while current != start:
-    if board[current[0]][current[1]] == ".":
-      getHoleFill(board, current, previous)
-
-    directions = getDirections(board[current[0]][current[1]])
-    next = (directions[0][0] + current[0], directions[0][1] + current[1])
-    if next == previous:
-      next = (directions[1][0] + current[0], directions[1][1] + current[1])
-    previous = current
-    current = next
+  boardFixed = False
+  while not boardFixed:
+    boardFixed = True
+    for i in range(len(board)):
+      for j in range(len(board[i])):
+        if board[i][j] == ".":
+          getHoleFill(board, (i, j))
+          boardFixed = False
   
   return board
 
@@ -252,12 +247,7 @@ def calculatePrintTime(board: list[list[str]]) -> int:
 
 input = map(lambda line: list(line.strip()), open("input.txt").readlines())
 board = deduceBoard(input)
-list(map(lambda line: print("".join(line)), board))
 print(calculatePrintTime(board))
-board[21][20] = "L"
-board[8][32] = "-"
-board[8][33] = "-"
 board = deduceLoopBoard(board)
-print()
 list(map(lambda line: print("".join(line)), board))
 print(calculatePrintTime(board))
