@@ -46,43 +46,28 @@ def getPossibleTracesFromOrthogonal(orthogonal: tuple[bool]) -> Iterable[str]:
     yield "|"
 
 
-def deduceTrace(board: list[list[str]], y: int, x: int) -> str | None:
-  orthogonal = getOrthogonalTraces(board, y, x)
-  correct = findConnectionTracesInOrthogonal(orthogonal)
-
-  if correct.count(True) == 2:
-    return next(getPossibleTracesFromOrthogonal(correct))
-  
-  broken = findBrokenTracesInOrthogonal(orthogonal)
-  combined = tuple(map(lambda c1, c2: c1 or c2, correct, broken))
-
-  if combined.count(True) == 2:
-    return next(getPossibleTracesFromOrthogonal(combined))
-
-  return None
-
-
 def possibleTraces(board: list[list[str]], coordinate: tuple[int, int]) -> Iterable[str]:
   orthogonal = getOrthogonalTraces(board, coordinate[0], coordinate[1])
   correct = findConnectionTracesInOrthogonal(orthogonal)
 
   if correct.count(True) > 2:
-    return []
+    return
   if correct.count(True) == 2:
-    return getPossibleTracesFromOrthogonal(correct)
+    yield from getPossibleTracesFromOrthogonal(correct)
+    return
 
   broken = findBrokenTracesInOrthogonal(orthogonal)
 
   if correct.count(True) == 1:
-    possibleTraces = []
     for i in range(len(broken)):
       c = list(correct)
       c[i] = c[i] or broken[i]
-      possibleTraces.extend(getPossibleTracesFromOrthogonal(c))
+      yield from getPossibleTracesFromOrthogonal(c)
 
-    return possibleTraces
+    return
 
-  return getPossibleTracesFromOrthogonal(broken)
+  yield from getPossibleTracesFromOrthogonal(broken)
+  return
 
 
 def deduceBoard(board: Iterable[list[str]]) -> list[list[str]]:
@@ -95,8 +80,9 @@ def deduceBoard(board: Iterable[list[str]]) -> list[list[str]]:
         if board[y][x] != ".":
           continue
 
-        deduced = deduceTrace(board, y ,x)
-        if deduced == None:
+        possible = possibleTraces(board, (y,x))
+        deduced = next(possible, None)
+        if deduced == None or next(possible, None) != None:
           continue
         
         board[y][x] = deduced
@@ -248,6 +234,6 @@ def calculatePrintTime(board: list[list[str]]) -> int:
 input = map(lambda line: list(line.strip()), open("input.txt").readlines())
 board = deduceBoard(input)
 print(calculatePrintTime(board))
-board = deduceLoopBoard(board)
+#board = deduceLoopBoard(board)
 list(map(lambda line: print("".join(line)), board))
 print(calculatePrintTime(board))
