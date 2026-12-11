@@ -1,3 +1,4 @@
+import copy
 from typing import Iterable
 
 
@@ -46,7 +47,7 @@ def getPossibleTracesFromOrthogonal(orthogonal: tuple[bool]) -> Iterable[str]:
     yield "|"
 
 
-def possibleTraces(board: list[list[str]], coordinate: tuple[int, int]) -> Iterable[str]:
+def getPossibleTraces(board: list[list[str]], coordinate: tuple[int, int]) -> Iterable[str]:
   orthogonal = getOrthogonalTraces(board, coordinate[0], coordinate[1])
   correct = findConnectionTracesInOrthogonal(orthogonal)
 
@@ -70,8 +71,8 @@ def possibleTraces(board: list[list[str]], coordinate: tuple[int, int]) -> Itera
   return
 
 
-def deduceBoard(board: Iterable[list[str]]) -> list[list[str]]:
-  board = list(board)
+def deduceBoard(board: list[list[str]]) -> list[list[str]]:
+  board = copy.deepcopy(board)
   for i in range(0, len(board)):
     for j in range(0, len(board[i])):
       toDeduce: list[list[int]] = [[i, j]]
@@ -80,7 +81,7 @@ def deduceBoard(board: Iterable[list[str]]) -> list[list[str]]:
         if board[y][x] != ".":
           continue
 
-        possible = possibleTraces(board, (y,x))
+        possible = getPossibleTraces(board, (y,x))
         deduced = next(possible, None)
         if deduced == None or next(possible, None) != None:
           continue
@@ -130,79 +131,40 @@ def travelTrace(board: list[list[str]], current: tuple[int, int], previous: tupl
   return (current, previous)
 
 
-def recursiveFill(board: list[list[str]], current: tuple[int, int], previous: tuple[int, int], brokenTraces: set[tuple[int, int]], fixedTraces: set[tuple[int, int, str]]) -> set[tuple[int, int, str]] | None:
-  if len(brokenTraces) == len(fixedTraces):
-    return fixedTraces
+def tryFixBrokenTrace(board: list[list[str]], brokenTrace: tuple[int, int]) -> list[list[str]]:
+  orthogonal = getOrthogonalTraces(board, brokenTrace[0], brokenTrace[1])
+  goodConnections = findConnectionTracesInOrthogonal(orthogonal)
+  if goodConnections.count(True) != 1:
+    return board
 
-  if board[current[0]][current[1]] != ".":
-    destination = travelTrace(board, current, previous)
-    if destination[0] == previous:
-      return None
-    [current, previous] = destination
-    if not brokenTraces.issuperset(set([current])):
-      return None
-  
-  guesses = possibleTraces(board, current)
-  for guess in guesses:
-    directions = getDirections(guess)
-    nextTrace = (directions[1][0] + current[0], directions[1][1] + current[1])
-    if previous == nextTrace:
-      nextTrace = (directions[0][0] + current[0], directions[0][1] + current[1])
+  goodDirection = convertFindToDirections(goodConnections)[0]
+  goodTrace = (brokenTrace[0] + goodDirection[0], brokenTrace[1] + goodDirection[1])
 
-    fixedTraces.add((current[0], current[1], guess))
-    board[current[0]][current[1]] = guess # Figure out how to do this without modifying board
-    fill = recursiveFill(board, nextTrace, current, brokenTraces, fixedTraces)
-    if fill != None:
-      return fixedTraces.union(fill)
+  possibleTraces = tuple(getPossibleTraces(board, brokenTrace))
+  if len(possibleTraces) == 2:
+    exit = travelTrace(board, goodTrace, brokenTrace)
+    if abs(brokenTrace[0] - exit[0][0]) + abs(brokenTrace[1] - exit[0][1]) == 1:
+      board = copy.deepcopy(board)
+      board[brokenTrace[0]][brokenTrace[1]] = possibleTraces[0]
+      if (exit[0][0] - brokenTrace[0], exit[0][1] - brokenTrace[1]) in getDirections(possibleTraces[0]):
+        board[brokenTrace[0]][brokenTrace[1]] = possibleTraces[1]
 
-    fixedTraces.remove((current[0], current[1], guess))
+      return board
 
-  board[current[0]][current[1]] = "."
-
-  return None
-
-
-def findHoleExits(board: list[list[str]], hole: set[tuple[int, int]]) -> Iterable[tuple[tuple[int, int], tuple[int, int]]] | None:
-  for brokenTrace in hole:
-    for direction in convertFindToDirections(findConnectionTracesInOrthogonal(getOrthogonalTraces(board, brokenTrace[0], brokenTrace[1]))):
-      [broken, _] = travelTrace(board, (brokenTrace[0] + direction[0], brokenTrace[1] + direction[1]), brokenTrace)
-      if not broken in hole:
-        yield (brokenTrace, (brokenTrace[0] + direction[0], brokenTrace[1] + direction[1]))
-
-  return None
-
-
-def getHoleFill(board: list[list[str]], start: tuple[int, int]) -> tuple[int, int, str] | None:
-  brokenTraces = set([start])
-  search = [start]
-  while len(search) > 0:
-    current = search.pop()
-    for direction in convertFindToDirections(findBrokenTracesInOrthogonal(getOrthogonalTraces(board, current[0], current[1]))):
-      brokenTrace = (direction[0] + current[0], direction[1] + current[1])
-      if brokenTraces.issuperset(set([brokenTrace])):
-        continue
-
-      brokenTraces.add(brokenTrace)
-      search.append(brokenTrace)
-
-  exits = list(findHoleExits(board, brokenTraces))
-  if len(exits) > 2:
-    return None
-  
-  [start, previous] = exits[0]
-
-  return recursiveFill(board, start, previous, brokenTraces, set())
+  return board
 
 
 def deduceLoopBoard(board: list[list[str]]) -> list[list[str]]:
-  boardFixed = False
-  while not boardFixed:
-    boardFixed = True
+  foundBrokenTrace = True
+  while foundBrokenTrace:
+    foundBrokenTrace = False
     for i in range(len(board)):
       for j in range(len(board[i])):
         if board[i][j] == ".":
-          getHoleFill(board, (i, j))
-          boardFixed = False
+          board = tryFixBrokenTrace(board, (i, j))
+          foundBrokenTrace = True
+
+    board = deduceBoard(board)
   
   return board
 
@@ -231,9 +193,8 @@ def calculatePrintTime(board: list[list[str]]) -> int:
   return result
 
 
-input = map(lambda line: list(line.strip()), open("input.txt").readlines())
+input = list(map(lambda line: list(line.strip()), open("input.txt").readlines()))
 board = deduceBoard(input)
 print(calculatePrintTime(board))
-#board = deduceLoopBoard(board)
-list(map(lambda line: print("".join(line)), board))
+board = deduceLoopBoard(board)
 print(calculatePrintTime(board))
